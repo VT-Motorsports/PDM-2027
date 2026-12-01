@@ -4,9 +4,14 @@
 #include "hardware.h"
 #include "system.h"
 #include "vehicle_state.h"
-#include "pwm_controller.h"
 
 LOG_MODULE_REGISTER(main);
+
+static void heartbeat_tx_done(const device *, int error, void *)
+{
+    if (error != 0)
+        LOG_WRN("Heartbeat transmission failed: %d", error);
+}
 
 void send_heartbeat(Hardware &hw)
 {
@@ -19,63 +24,13 @@ void send_heartbeat(Hardware &hw)
                                                  (uint8_t)(heartbeat_counter >> 8), (uint8_t)(heartbeat_counter), 0xEF,
                                                  0xFF, 0xFF, 0xFF}};
 
-    // int ret = hw.can1.send(&heartbeat_frame, K_NO_WAIT);
-    // if (ret == 0)
-    // {
-    // }
-    // else
-    // {
-    //     LOG_ERR("Heartbeat send failed: %d", ret);
-    // }
+    int ret = hw.can1.send(&heartbeat_frame, K_NO_WAIT, heartbeat_tx_done);
+    if (ret != 0)
+        LOG_WRN("Heartbeat send failed: %d", ret);
 
     heartbeat_counter++;
 }
 
-// int main(void)
-// {
-//     LOG_INF("REACHED MAIN"); /* add this first */
-//     k_busy_wait(100000);
-//     LOG_INF("AFTER WAIT");
-//     LOG_INF("***VCU ENTERED MAIN***\n");
-
-//     static VehicleState vehicle;
-//     static Hardware hardware(vehicle);
-//     static System system;
-
-//     LOG_INF("=== VCU Starting ===");
-
-//     // Initialize system resources
-//     if (system.init() != 0)
-//     {
-//         LOG_ERR("System init failed!");
-//         return -1;
-//     }
-
-//     // Initialize hardware
-//     if (hardware.init() != 0)
-//     {
-//         LOG_ERR("Hardware init failed!");
-//         return -2;
-//     }
-
-//     // Start diagnostics monitoring
-//     if (system.start_diagnostics(&hardware) != 0)
-//     {
-//         LOG_ERR("Failed to start diagnostics!");
-//         return -3;
-//     }
-
-//     LOG_INF("=== VCU Ready ===");
-
-//     while (1)
-//     {
-//         hardware.led_green.toggle();
-//         send_heartbeat(hardware);
-//         LOG_INF("LED BLINKING");
-
-//         k_msleep(500);
-//     }
-// }
 int main(void)
 {
     LOG_INF("REACHED MAIN"); /* add this first */
@@ -114,17 +69,16 @@ int main(void)
         return -3;
     }
 
-    PwmController *pwm = startPwmController(20);
+    // SOM revision has no legacy pump/fan PWM connections.
+    // Radiator low-side PWM nets are unconnected to the SOM in the carrier schematic.
 
     LOG_INF("=== PDM Ready, all PROFETs ON ===");
-
-    bool on = true;
 
     while (1)
     {
         hardware.led_green.toggle();
         send_heartbeat(hardware);
-        LOG_INF("LED BLINKING");
+        LOG_DBG("PDM heartbeat");
 
         k_msleep(500);
     }

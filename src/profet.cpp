@@ -153,6 +153,9 @@ float Profet::read_current_amps()
         return -1.0f;
     }
 
+    if (v_is < 0.0f)
+        return -1.0f;
+
     // I_LOAD = (V_IS / R_SENSE) * kILIS
     float i_load = (v_is / r_sense_) * k_ilis_;
     LOG_DBG("[%s] V_IS=%.4f V  I_LOAD=%.3f A", name_, (double)v_is, (double)i_load);

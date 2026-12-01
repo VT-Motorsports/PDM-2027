@@ -5,21 +5,15 @@
 LOG_MODULE_REGISTER(power_manager);
 
 /* ========================================================================== */
-/* Default kILIS values                                                        */
-/*                                                                             */
-/* Update these to match the PROFET part numbers on your BOM.                 */
-/* "Sense Current Ratio" table in each PROFET datasheet.                      */
-/*   BTS7002-1EPP  : kILIS = 20 000                                           */
-/*   BTS7004-1EPP  : kILIS = 20 000                                           */
-/*   BTS7008-2EPA  : kILIS = 22 700                                           */
-/*   BTS3008        : kILIS = 14 000  (example for 1 A parts)                 */
-/* ========================================================================== */
-static constexpr float K_ILIS_PUMP = 20000.0f;
-static constexpr float K_ILIS_RAD = 20000.0f;
-static constexpr float K_ILIS_10A = 20000.0f; /* fan1-4  via MUX S4 */
-static constexpr float K_ILIS_5A = 14000.0f;  /* dash, spare5a*, sd via MUX S3 */
-static constexpr float K_ILIS_1A = 14000.0f;  /* imd, bspd, bms, spare1a*, vcu,
-                                                   emeter, strain via MUX S1/S2 */
+/* Nominal analog sense ratios from the populated Wire Guard part datasheets.
+ * 1A/5A symbols do not specify a part number: leave amps unavailable until
+ * set_k_ilis_1a/5a supplies a confirmed BOM/calibration value. Raw ADC works.
+ */
+static constexpr float K_ILIS_PUMP = 22700.0f; // BTG7003A-1EPW
+static constexpr float K_ILIS_RAD = 6900.0f;   // BTG7016A-1EPW
+static constexpr float K_ILIS_10A = 6900.0f;  // BTG7016A-1EPW
+static constexpr float K_ILIS_5A = 0.0f;
+static constexpr float K_ILIS_1A = 0.0f;
 
 /* ========================================================================== */
 /* init()                                                                      */
@@ -52,6 +46,9 @@ int PowerManager::init(GpioPin *gate_pump1, GpioPin *gate_pump2, GpioPin *gate_r
         k_5a_ = K_ILIS_5A;
     if (k_1a_ == 0.0f)
         k_1a_ = K_ILIS_1A;
+
+    if (k_1a_ <= 0.0f || k_5a_ <= 0.0f)
+        LOG_WRN("1A/5A current in amps requires confirmed kILIS; raw sensing is available");
 
     int ret = 0;
 
@@ -225,6 +222,30 @@ int PowerManager::init(GpioPin *gate_pump1, GpioPin *gate_pump2, GpioPin *gate_r
 /* apply_flags()                                                               */
 /* ========================================================================== */
 
+int PowerManager::init_auxiliary(GpioPin *st_wheel, GpioPin *tire1, GpioPin *tire2,
+                                 GpioPin *tire3, GpioPin *tire4,
+                                 AdcChannel *wheel_adc, AdcChannel *tire1_adc, AdcChannel *tire2_adc,
+                                 AdcChannel *tire3_adc, AdcChannel *tire4_adc)
+{
+    if (!initialized_)
+        return -1;
+
+    GpioPin *gates[] = {st_wheel, tire1, tire2, tire3, tire4};
+    AdcChannel *adcs[] = {wheel_adc, tire1_adc, tire2_adc, tire3_adc, tire4_adc};
+    Profet *channels[] = {&st_wheel_, &tire_temp1_, &tire_temp2_, &tire_temp3_, &tire_temp4_};
+    for (int i = 0; i < 5; ++i)
+    {
+        if (!gates[i] || !gates[i]->is_initialized())
+            return -1;
+        *channels[i] = Profet{channels[i]->name(), k_1a_};
+        int ret = channels[i]->init(gates[i], adcs[i]);
+        if (ret != 0)
+            return ret;
+    }
+    auxiliary_initialized_ = true;
+    return 0;
+}
+
 int PowerManager::apply_flags(const PdmFlags &flags)
 {
     if (!initialized_)
@@ -286,7 +307,16 @@ int PowerManager::enable_all()
     flags.spare_5a = 1;
     flags.spare_5a_2 = 1;
 
-    return apply_flags(flags);
+    int ret = apply_flags(flags);
+    if (auxiliary_initialized_)
+    {
+        ret |= st_wheel_.enable();
+        ret |= tire_temp1_.enable();
+        ret |= tire_temp2_.enable();
+        ret |= tire_temp3_.enable();
+        ret |= tire_temp4_.enable();
+    }
+    return ret;
 }
 
 /* ========================================================================== */
@@ -317,6 +347,14 @@ int PowerManager::disable_all()
     ret |= spare_1a_2_.disable();
     ret |= spare_5a_.disable();
     ret |= spare_5a_2_.disable();
+    if (auxiliary_initialized_)
+    {
+        ret |= st_wheel_.disable();
+        ret |= tire_temp1_.disable();
+        ret |= tire_temp2_.disable();
+        ret |= tire_temp3_.disable();
+        ret |= tire_temp4_.disable();
+    }
     return ret;
 }
 
@@ -338,6 +376,14 @@ void PowerManager::log_currents()
     log_ch(pump2_);
     log_ch(rad1_);
     log_ch(rad2_);
+    if (auxiliary_initialized_)
+    {
+        log_ch(st_wheel_);
+        log_ch(tire_temp1_);
+        log_ch(tire_temp2_);
+        log_ch(tire_temp3_);
+        log_ch(tire_temp4_);
+    }
 
     /* Note: muxed channels share one ADC line so they are read sequentially.
        Reading all four on the same mux takes 4 × SETTLE_US each.            */

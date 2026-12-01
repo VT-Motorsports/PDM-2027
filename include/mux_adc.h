@@ -21,7 +21,9 @@ class MuxAdcChannel
 {
   public:
     /// Settling time in microseconds after changing select lines.
-    static constexpr uint32_t SETTLE_US = 10U;
+    // SoM optionally fits 1 uF on the shared ADC inputs. Allow about ten
+    // time constants through 4.7k series + 1.2k sense resistance.
+    static constexpr uint32_t SETTLE_US = 60000U;
 
     MuxAdcChannel() = default;
 
@@ -54,5 +56,5 @@ class MuxAdcChannel
     bool initialized_{false};
 
     /// Drive select lines to address [0..3].
-    void select(uint8_t channel);
+    int select(uint8_t channel);
 };

@@ -47,9 +47,33 @@ int AdcChannel::init(const struct device *adc_dev, uint8_t channel_id, int resol
     return 0;
 }
 
+int AdcChannel::init(const adc_dt_spec &spec)
+{
+    if (!adc_is_ready_dt(&spec) || !spec.channel_cfg_dt_node_exists)
+        return -ENODEV;
+
+    int ret = adc_channel_setup_dt(&spec);
+    if (ret != 0)
+        return ret;
+
+    adc_dev_ = spec.dev;
+    channel_id_ = spec.channel_id;
+    resolution_ = spec.resolution;
+    vref_ = spec.vref_mv / 1000.0f;
+    channel_cfg_ = spec.channel_cfg;
+    sequence_ = {};
+    ret = adc_sequence_init_dt(&spec, &sequence_);
+    sequence_.buffer = buffer_;
+    sequence_.buffer_size = sizeof(buffer_);
+    return ret;
+}
+
 float AdcChannel::read_voltage()
 {
     int16_t raw = read_raw();
+
+    if (raw < 0)
+        return -1.0f;
 
     // Convert to voltage at ADC pin: raw_value * vref / (2^resolution)
     float adc_voltage = (raw * vref_) / (1 << resolution_);
@@ -60,7 +84,7 @@ float AdcChannel::read_voltage()
     return actual_voltage;
 }
 
-inline int16_t AdcChannel::read_raw()
+int16_t AdcChannel::read_raw()
 {
     if (!adc_dev_)
     {
