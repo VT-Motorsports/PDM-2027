@@ -24,9 +24,6 @@ file(GLOB_RECURSE APP_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
 )
 
-# Legacy PWM uses pins that are now gates or current-sense inputs.
-list(FILTER APP_SOURCES EXCLUDE REGEX "/pwm_controller\\.cpp$")
-
 # Add sources to app target
 target_sources(app PRIVATE ${APP_SOURCES})
 

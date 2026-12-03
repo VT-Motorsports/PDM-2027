@@ -86,3 +86,10 @@ float MuxAdcChannel::read_voltage(uint8_t channel)
         return -1.0f;
     return adc_->read_voltage();
 }
+
+float MuxAdcChannel::voltage_from_raw(int16_t raw) const
+{
+    if (!initialized_ || !adc_)
+        return -1.0f;
+    return adc_->voltage_from_raw(raw);
+}

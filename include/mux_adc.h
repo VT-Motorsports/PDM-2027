@@ -39,6 +39,9 @@ class MuxAdcChannel
     /// Select mux input [0..3], wait for settling, then return voltage in V.
     float read_voltage(uint8_t channel);
 
+    /// Convert a raw sample from this mux's ADC without taking another sample.
+    float voltage_from_raw(int16_t raw) const;
+
     const char *name() const
     {
         return name_;

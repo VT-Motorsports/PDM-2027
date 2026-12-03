@@ -35,11 +35,7 @@ int Hardware::init()
         return -3;
     }
 
-    if (initializeCANs() != 0)
-    {
-        LOG_ERR("Failed to initialize CANs");
-        return -4;
-    }
+    // CAN initialization and transmission are paused until the bus is verified.
 
     LOG_INF("Hardware initialized successfully");
     return 0;

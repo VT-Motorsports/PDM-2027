@@ -171,6 +171,7 @@ class PowerManager
     /* --------------------------------------------------------------------- */
     int enable_all();
     int disable_all();
+    // Poll all PROFET sense inputs and report the fan1 current to the console.
     void log_currents();
 
     /* --------------------------------------------------------------------- */

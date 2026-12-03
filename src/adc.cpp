@@ -70,18 +70,16 @@ int AdcChannel::init(const adc_dt_spec &spec)
 
 float AdcChannel::read_voltage()
 {
-    int16_t raw = read_raw();
+    return voltage_from_raw(read_raw());
+}
 
+float AdcChannel::voltage_from_raw(int16_t raw) const
+{
     if (raw < 0)
         return -1.0f;
 
-    // Convert to voltage at ADC pin: raw_value * vref / (2^resolution)
-    float adc_voltage = (raw * vref_) / (1 << resolution_);
-
-    // Scale by voltage divider to get actual input voltage
-    float actual_voltage = adc_voltage * DIVIDER_RATIO;
-
-    return actual_voltage;
+    const float adc_voltage = (raw * vref_) / (1 << resolution_);
+    return adc_voltage * DIVIDER_RATIO;
 }
 
 int16_t AdcChannel::read_raw()

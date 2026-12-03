@@ -5,15 +5,15 @@
 LOG_MODULE_REGISTER(power_manager);
 
 /* ========================================================================== */
-/* Nominal analog sense ratios from the populated Wire Guard part datasheets.
- * 1A/5A symbols do not specify a part number: leave amps unavailable until
- * set_k_ilis_1a/5a supplies a confirmed BOM/calibration value. Raw ADC works.
+/* Nominal analog sense ratios from the PROFET variants in the schematics.
+ * 1A/5A use BTG7050-1EPL; pump channels use BTG7003A-1EPW; fan/radiator
+ * channels use BTG7016A-1EPW. These typical ratios are not calibration data.
  */
 static constexpr float K_ILIS_PUMP = 22700.0f; // BTG7003A-1EPW
 static constexpr float K_ILIS_RAD = 6900.0f;   // BTG7016A-1EPW
 static constexpr float K_ILIS_10A = 6900.0f;  // BTG7016A-1EPW
-static constexpr float K_ILIS_5A = 0.0f;
-static constexpr float K_ILIS_1A = 0.0f;
+static constexpr float K_ILIS_5A = 2030.0f;   // BTG7050-1EPL
+static constexpr float K_ILIS_1A = 2030.0f;   // BTG7050-1EPL
 
 /* ========================================================================== */
 /* init()                                                                      */
@@ -46,9 +46,6 @@ int PowerManager::init(GpioPin *gate_pump1, GpioPin *gate_pump2, GpioPin *gate_r
         k_5a_ = K_ILIS_5A;
     if (k_1a_ == 0.0f)
         k_1a_ = K_ILIS_1A;
-
-    if (k_1a_ <= 0.0f || k_5a_ <= 0.0f)
-        LOG_WRN("1A/5A current in amps requires confirmed kILIS; raw sensing is available");
 
     int ret = 0;
 
@@ -364,52 +361,33 @@ int PowerManager::disable_all()
 
 void PowerManager::log_currents()
 {
-    LOG_INF("=== PDM current readings ===");
-
-    /* Helper lambda — avoids repeating the format string 20 times */
-    auto log_ch = [](Profet &ch) {
-        LOG_INF("  %-14s  %s  %.3f A", ch.name(), ch.is_enabled() ? "ON " : "OFF", (double)ch.read_current_amps());
-    };
-
-    LOG_INF("-- Direct sense --");
-    log_ch(pump1_);
-    log_ch(pump2_);
-    log_ch(rad1_);
-    log_ch(rad2_);
-    if (auxiliary_initialized_)
+    /* Read every PROFET sense path once per scan. Muxed channels are sampled
+     * serially with their configured settling delay. */
+    Profet *channels[] = {&pump1_, &pump2_, &rad1_, &rad2_,
+                          &imd_, &bspd_, &bms_, &spare_1a_,
+                          &vcu_, &emeter_, &spare_1a_2_, &strain_,
+                          &dash_, &spare_5a_, &spare_5a_2_, &sd_,
+                          &fan1_, &fan2_, &fan3_, &fan4_};
+    ProfetCurrentReading fan2_reading{-1, -1.0f, -1.0f};
+    for (Profet *channel : channels)
     {
-        log_ch(st_wheel_);
-        log_ch(tire_temp1_);
-        log_ch(tire_temp2_);
-        log_ch(tire_temp3_);
-        log_ch(tire_temp4_);
+        const ProfetCurrentReading reading = channel->read_current_sample();
+        if (channel == &fan2_)
+            fan2_reading = reading;
     }
 
-    /* Note: muxed channels share one ADC line so they are read sequentially.
-       Reading all four on the same mux takes 4 × SETTLE_US each.            */
-    LOG_INF("-- MUX S1 (I_1a_Limit1) --");
-    log_ch(imd_);
-    log_ch(bspd_);
-    log_ch(bms_);
-    log_ch(spare_1a_);
+    if (auxiliary_initialized_)
+    {
+        (void)st_wheel_.read_current_amps();
+        (void)tire_temp1_.read_current_amps();
+        (void)tire_temp2_.read_current_amps();
+        (void)tire_temp3_.read_current_amps();
+        (void)tire_temp4_.read_current_amps();
+    }
 
-    LOG_INF("-- MUX S2 (I_1A_Limit_2) --");
-    log_ch(vcu_);
-    log_ch(emeter_);
-    log_ch(spare_1a_2_);
-    log_ch(strain_);
-
-    LOG_INF("-- MUX S3 (I_5A_Limit) --");
-    log_ch(dash_);
-    log_ch(spare_5a_);
-    log_ch(spare_5a_2_);
-    log_ch(sd_);
-
-    LOG_INF("-- MUX S4 (I_10A_Limit) --");
-    log_ch(fan1_);
-    log_ch(fan2_);
-    log_ch(fan3_);
-    log_ch(fan4_);
+    LOG_INF("Current sense: fan2 %s, raw=%d, Vadc=%.4f V, %.3f A (S4 ch1, PA4/ADC1_INP18)",
+            fan2_.is_enabled() ? "ON" : "OFF", fan2_reading.raw_adc,
+            (double)fan2_reading.voltage_v, (double)fan2_reading.current_amps);
 }
 
 /* ========================================================================== */

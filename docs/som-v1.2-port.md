@@ -9,11 +9,10 @@ Schematic PDF_[No Variations]-6.pdf. The existing board target remains
 - STM32H753ZIT6, LQFP144, 2 MB flash. Debug runner and pinctrl use the ZI package.
 - 25 MHz MEMS oscillator on PH0, HSE bypass. PLL1 produces 480 MHz SYSCLK;
   PLL2 Q supplies 80 MHz FDCAN. LDO core supply uses the Zephyr default.
-- CAN1 uses PB8 RX/PB9 TX through TJA1448 channel 1. Both standby pins are
-  grounded on the SOM. Firmware starts CAN1 in normal mode and sends the
-  existing 0x100 heartbeat asynchronously so an unacknowledged bus cannot
-  block the main loop. The existing 1 Mbit/s, 87.5% sample-point setting
-  is retained; a schematic does not determine the vehicle bus bitrate.
+- CAN1 is wired to PB8 RX/PB9 TX through TJA1448 channel 1. Both standby pins are
+  grounded on the SOM. CAN pins and bitrate configuration remain in the board
+  and driver code, but runtime CAN initialization and heartbeat transmission
+  are temporarily disabled while the bus is being validated.
 - SOM LEDs: yellow PE2, orange PE3, red PE4, red-orange PE5, green PE6.
 - 25 carrier high-side gates and eight mux selects are initialized from DT.
   Gates start inactive; the existing main then enables all 25 supplies.
@@ -55,21 +54,23 @@ Nominal analog kILIS is 22700 for pump BTG7003A-1EPW and 6900 for fan/radiator
 BTG7016A-1EPW, per the manufacturer datasheets:
 - https://www.infineon.com/assets/row/public/documents/10/49/infineon-btg7003a-1epw-datasheet-en.pdf
 - https://www.infineon.com/assets/row/public/documents/10/49/infineon-btg7016a-1epw-datasheet-en.pdf
+- https://www.infineon.com/assets/row/public/documents/10/49/infineon-btg7050-1epl-datasheet-en.pdf
 
-The carrier only labels the 1 A/5 A switches as "Profet +2 12V". Their
-kILIS defaults are zero, so read_current_amps returns -1 until confirmed
-values are passed to set_k_ilis_1a/5a before Hardware::init. Raw readings work,
-including the new steering-wheel and tire-temperature supplies. Nominal
-sense conversion is not calibrated measurement or fault classification.
+The 1 A and 5 A PROFET sheets specify BTG7050-1EPL, whose typical kILIS at
+nominal load is 2030. The firmware uses that default for both groups.
+BTG7016A-1EPW's typical ratio is 6900. The 1.2 kohm sense resistor converts
+ADC voltage to IS current, then kILIS scales IS current to load current.
+These typical values are estimates, not calibrated measurements or fault
+classification. Diagnostics polls all PROFET sense paths and logs fan1
+current over the USART3 UART console each scan cycle.
 
 ## Remaining hardware limitation
 
 Rad1_Gate_Drive and Rad2_Gate_Drive connect to low-side MOSFET gates and the
 carrier's distro connector, but neither net connects to the SOM in the
-supplied schematics. Firmware cannot drive these unwired nets. The old PWM
-controller is excluded from this build: PE11/PE13 now control power supplies,
-and PA0/PA2 are ADC inputs. Fan/pump connectors have power connections only.
-Confirm or revise the actual radiator PWM wiring before implementing PWM.
+supplied schematics. Firmware cannot drive these unwired nets. PWM support has
+been removed from the firmware. PE11/PE13 control power supplies, and PA0/PA2
+are ADC inputs. Fan/pump connectors have power connections only.
 
 ## Build and bench validation
 

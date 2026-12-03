@@ -26,6 +26,7 @@ class AdcChannel
 
     float read_voltage();
     int16_t read_raw();
+    float voltage_from_raw(int16_t raw) const;
     float get_divider_ratio();
 
     // For testing

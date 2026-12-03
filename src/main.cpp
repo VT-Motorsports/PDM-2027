@@ -7,30 +7,6 @@
 
 LOG_MODULE_REGISTER(main);
 
-static void heartbeat_tx_done(const device *, int error, void *)
-{
-    if (error != 0)
-        LOG_WRN("Heartbeat transmission failed: %d", error);
-}
-
-void send_heartbeat(Hardware &hw)
-{
-    static uint32_t heartbeat_counter = 0;
-
-    struct can_frame heartbeat_frame = {.id = 0x100, // Heartbeat message ID
-                                        .dlc = 8,
-                                        .flags = 0,
-                                        .data = {(uint8_t)(heartbeat_counter >> 24), (uint8_t)(heartbeat_counter >> 16),
-                                                 (uint8_t)(heartbeat_counter >> 8), (uint8_t)(heartbeat_counter), 0xEF,
-                                                 0xFF, 0xFF, 0xFF}};
-
-    int ret = hw.can1.send(&heartbeat_frame, K_NO_WAIT, heartbeat_tx_done);
-    if (ret != 0)
-        LOG_WRN("Heartbeat send failed: %d", ret);
-
-    heartbeat_counter++;
-}
-
 int main(void)
 {
     LOG_INF("REACHED MAIN"); /* add this first */
@@ -60,7 +36,7 @@ int main(void)
     {
         LOG_ERR("Failed to enable all profets");
         return -3;
-    };
+    }
 
     // Start diagnostics monitoring
     if (system.start_diagnostics(&hardware) != 0)
@@ -69,17 +45,11 @@ int main(void)
         return -3;
     }
 
-    // SOM revision has no legacy pump/fan PWM connections.
-    // Radiator low-side PWM nets are unconnected to the SOM in the carrier schematic.
-
     LOG_INF("=== PDM Ready, all PROFETs ON ===");
 
     while (1)
     {
         hardware.led_green.toggle();
-        send_heartbeat(hardware);
-        LOG_DBG("PDM heartbeat");
-
         k_msleep(500);
     }
 }
