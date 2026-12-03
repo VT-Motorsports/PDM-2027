@@ -42,8 +42,8 @@ int MuxAdcChannel::select(uint8_t channel)
     if (ret != 0)
         return ret;
 
-    /* Wait for signal to settle through mux + any RC filter */
-    k_sleep(K_USEC(SETTLE_US));
+    /* Wait for signal to settle through mux + the 220 pF sense filter. */
+    k_busy_wait(SETTLE_US);
     return 0;
 }
 

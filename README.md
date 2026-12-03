@@ -2,7 +2,8 @@
 
 Zephyr application for the STM32H753ZIT6 SOM V1.2 and its PDM carrier. Startup
 initializes GPIOs, ADCs and muxes, then enables the PROFET outputs. Diagnostics
-periodically poll all PROFET current-sense inputs and report fan1 current.
+periodically poll all PROFET current-sense inputs, report clamp-level sense
+faults, and log fan2 current.
 CAN initialization and heartbeat transmission are temporarily disabled while
 the bus is being validated.
 
@@ -24,8 +25,9 @@ definition is in `boards/st/vcu_stm32`.
    port. Find its COM port in Windows Device Manager.
 2. In MobaXTerm, choose **Session > Serial**, select that COM port, and set
    **115200 baud, 8 data bits, no parity, 1 stop bit**, with flow control off.
-3. Reset or power-cycle the board. The terminal prints `Current sense: fan1`
-   periodically while the firmware polls every PROFET current-sense input.
+3. Reset or power-cycle the board. The terminal prints `Current sense: fan2`
+   periodically, and logs a channel name when its sense voltage reaches the
+   fault threshold.
 
 The console uses USART3 on PD8 (TX) and PD9 (RX). Logging is routed over UART;
 a Segger RTT viewer is not needed.
@@ -44,5 +46,7 @@ The 1.2 kΩ sense resistor is shown in the PROFET schematics. Typical `kILIS`
 defaults are 2030 for 1 A and 5 A BTG7050-1EPL channels, 6900 for 10 A
 BTG7016A-1EPW channels, and 22700 for BTG7003A-1EPW pump channels. Validate
 these nominal ratios on the populated hardware before treating readings as
-calibrated. Fan1 is mux S4 channel 0 at PA4 / ADC1 input 18; PB4/PB7 select
-the mux channel. See [the port notes](docs/som-v1.2-port.md) for all mappings.
+calibrated. Fan2 is mux S4 channel 1 at PA4 / ADC1 input 18; PB4/PB7 select
+the mux channel. The ADC has a 2.7 V fault threshold for the schematic's
+nominal 3.0 V zener clamp, with two-scan assertion and clear hysteresis. See
+[the port notes](docs/som-v1.2-port.md) for all mappings and fault caveats.

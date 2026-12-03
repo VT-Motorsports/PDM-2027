@@ -15,6 +15,14 @@ static constexpr float K_ILIS_10A = 6900.0f;  // BTG7016A-1EPW
 static constexpr float K_ILIS_5A = 2030.0f;   // BTG7050-1EPL
 static constexpr float K_ILIS_1A = 2030.0f;   // BTG7050-1EPL
 
+/* The schematics use a nominal 3.0 V zener on the ADC sense node. Use a
+ * lower assertion level to allow for its knee/tolerance; require two scans
+ * to reject isolated noise. Clear only after two readings below hysteresis.
+ */
+static constexpr float SENSE_FAULT_ASSERT_V = 2.70f;
+static constexpr float SENSE_FAULT_CLEAR_V = 2.50f;
+static constexpr uint8_t SENSE_FAULT_CONFIRM_SCANS = 2U;
+
 /* ========================================================================== */
 /* init()                                                                      */
 /* ========================================================================== */
@@ -369,25 +377,59 @@ void PowerManager::log_currents()
                           &dash_, &spare_5a_, &spare_5a_2_, &sd_,
                           &fan1_, &fan2_, &fan3_, &fan4_};
     ProfetCurrentReading fan2_reading{-1, -1.0f, -1.0f};
+    size_t channel_index = 0;
     for (Profet *channel : channels)
     {
         const ProfetCurrentReading reading = channel->read_current_sample();
+        update_sense_fault(channel_index++, *channel, reading);
         if (channel == &fan2_)
             fan2_reading = reading;
     }
 
     if (auxiliary_initialized_)
     {
-        (void)st_wheel_.read_current_amps();
-        (void)tire_temp1_.read_current_amps();
-        (void)tire_temp2_.read_current_amps();
-        (void)tire_temp3_.read_current_amps();
-        (void)tire_temp4_.read_current_amps();
+        Profet *auxiliary_channels[] = {&st_wheel_, &tire_temp1_, &tire_temp2_, &tire_temp3_, &tire_temp4_};
+        for (Profet *channel : auxiliary_channels)
+            update_sense_fault(channel_index++, *channel, channel->read_current_sample());
     }
 
     LOG_INF("Current sense: fan2 %s, raw=%d, Vadc=%.4f V, %.3f A (S4 ch1, PA4/ADC1_INP18)",
             fan2_.is_enabled() ? "ON" : "OFF", fan2_reading.raw_adc,
             (double)fan2_reading.voltage_v, (double)fan2_reading.current_amps);
+}
+
+void PowerManager::update_sense_fault(size_t index, Profet &channel, const ProfetCurrentReading &reading)
+{
+    if (index >= SENSE_CHANNEL_COUNT || reading.raw_adc < 0 || reading.voltage_v < 0.0f)
+        return;
+
+    SenseFaultState &state = sense_fault_states_[index];
+    if (reading.voltage_v >= SENSE_FAULT_ASSERT_V)
+    {
+        state.low_samples = 0;
+        if (!state.active && ++state.high_samples >= SENSE_FAULT_CONFIRM_SCANS)
+        {
+            state.active = true;
+            LOG_ERR("PROFET sense fault on %s: ADC=%d, Vadc=%.3f V (near 3.0 V zener clamp)",
+                    channel.name(), reading.raw_adc, (double)reading.voltage_v);
+        }
+        return;
+    }
+
+    if (reading.voltage_v <= SENSE_FAULT_CLEAR_V)
+    {
+        state.high_samples = 0;
+        if (state.active && ++state.low_samples >= SENSE_FAULT_CONFIRM_SCANS)
+        {
+            state.active = false;
+            state.low_samples = 0;
+        }
+        return;
+    }
+
+    state.low_samples = 0;
+    if (!state.active)
+        state.high_samples = 0;
 }
 
 /* ========================================================================== */

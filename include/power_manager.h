@@ -41,6 +41,7 @@
 #include "gpio.h"
 #include "mux_adc.h"
 #include "profet.h"
+#include <cstddef>
 #include <cstdint>
 
 /* -------------------------------------------------------------------------- */
@@ -171,7 +172,7 @@ class PowerManager
     /* --------------------------------------------------------------------- */
     int enable_all();
     int disable_all();
-    // Poll all PROFET sense inputs and report the fan1 current to the console.
+    // Poll all 25 sense inputs, report clamp-level faults, and log fan2 current.
     void log_currents();
 
     /* --------------------------------------------------------------------- */
@@ -277,6 +278,18 @@ class PowerManager
     }
 
   private:
+    struct SenseFaultState
+    {
+        uint8_t high_samples{0};
+        uint8_t low_samples{0};
+        bool active{false};
+    };
+
+    static constexpr size_t SENSE_CHANNEL_COUNT = 25;
+    SenseFaultState sense_fault_states_[SENSE_CHANNEL_COUNT]{};
+
+    void update_sense_fault(size_t index, Profet &channel, const ProfetCurrentReading &reading);
+
     /* kILIS values — defaults applied in init() if not overridden */
     float k_pump1_ = 0.0f;
     float k_pump2_ = 0.0f;

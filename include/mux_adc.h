@@ -21,9 +21,9 @@ class MuxAdcChannel
 {
   public:
     /// Settling time in microseconds after changing select lines.
-    // SoM optionally fits 1 uF on the shared ADC inputs. Allow about ten
-    // time constants through 4.7k series + 1.2k sense resistance.
-    static constexpr uint32_t SETTLE_US = 60000U;
+    // With 220 pF and about 5.9 kOhm source resistance, tau is about 1.3 us.
+    // 20 us allows over 15 time constants for mux and RC settling.
+    static constexpr uint32_t SETTLE_US = 20U;
 
     MuxAdcChannel() = default;
 

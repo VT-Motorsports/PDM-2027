@@ -45,10 +45,10 @@ input numbers, and both initialization and pin selection come from DT.
 The revised carrier has 1.2 kohm sense resistors and no old 3.3k/6.8k input
 divider. Voltage scaling is now unity. ADC errors remain negative sentinels.
 Acquisition uses 65 ticks, a supported STM32H7 sampling-time entry. Mux
-selection waits 60 ms without busy-spinning to allow settling with the
-SOM's optional 1 uF capacitors (roughly ten time constants through 4.7k
-series + 1.2k sense resistance). Validate settling on the populated board;
-this conservative default can be reduced when those capacitors are absent.
+selection waits 20 us using a busy wait. With the fitted 220 pF sense capacitor
+and roughly 5.9 kohm source resistance, the RC time constant is about 1.3 us;
+20 us allows over 15 time constants. Verify the selected channel has settled
+on the populated board with an oscilloscope.
 
 Nominal analog kILIS is 22700 for pump BTG7003A-1EPW and 6900 for fan/radiator
 BTG7016A-1EPW, per the manufacturer datasheets:
@@ -60,9 +60,23 @@ The 1 A and 5 A PROFET sheets specify BTG7050-1EPL, whose typical kILIS at
 nominal load is 2030. The firmware uses that default for both groups.
 BTG7016A-1EPW's typical ratio is 6900. The 1.2 kohm sense resistor converts
 ADC voltage to IS current, then kILIS scales IS current to load current.
-These typical values are estimates, not calibrated measurements or fault
-classification. Diagnostics polls all PROFET sense paths and logs fan1
-current over the USART3 UART console each scan cycle.
+These typical values are estimates, not calibrated measurements. The PROFET
+datasheets specify a 4.4-10 mA sense fault current (5.5 mA typical); through
+the schematic's 1.2 kohm sense resistor this would exceed the ADC input range,
+so the 3.0 V zener clamps the measured node. Firmware reports a channel fault
+after two consecutive samples at or above 2.7 V and rearms after two samples
+below 2.5 V. This is a clamp-level indication, not a fault-type diagnosis. A
+BTG7050 5 A channel at very high normal load can approach this voltage, so
+validate the threshold against the maximum expected non-fault current.
+
+Diagnostics polls all 25 sense paths and logs fan2 current over USART3.
+There are 16 muxed paths; settling contributes 16 x 20 us = 0.32 ms per
+complete scan. Based on the prior scan timing after subtracting the old 960 ms
+settling delay, ADC conversions and software add roughly 10 ms. The updated
+scan is therefore expected to take about 10-15 ms; with the 100 ms post-scan
+delay, each channel should be sampled roughly every 110-115 ms. Confirm this
+cadence on the populated board. Two-sample fault confirmation should take
+roughly 220-230 ms.
 
 ## Remaining hardware limitation
 
