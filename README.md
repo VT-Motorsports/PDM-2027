@@ -47,6 +47,9 @@ defaults are 2030 for 1 A and 5 A BTG7050-1EPL channels, 6900 for 10 A
 BTG7016A-1EPW channels, and 22700 for BTG7003A-1EPW pump channels. Validate
 these nominal ratios on the populated hardware before treating readings as
 calibrated. Fan2 is mux S4 channel 1 at PA4 / ADC1 input 18; PB4/PB7 select
-the mux channel. The ADC has a 2.7 V fault threshold for the schematic's
-nominal 3.0 V zener clamp, with two-scan assertion and clear hysteresis. See
+the mux channel. The ADC has a 2.3 V fault threshold for the schematic's
+nominal 3.0 V zener clamp, with two-scan assertion and a 2.1 V clear threshold.
+The first confirmed fault on each channel is logged and triggers one 120 ms
+gate-low latch reset attempt; the channel's prior enabled state is restored
+afterward. The retry rearms after the fault clears. See
 [the port notes](docs/som-v1.2-port.md) for all mappings and fault caveats.

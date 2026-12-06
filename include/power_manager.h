@@ -41,6 +41,7 @@
 #include "gpio.h"
 #include "mux_adc.h"
 #include "profet.h"
+#include <zephyr/kernel.h>
 #include <cstddef>
 #include <cstdint>
 
@@ -283,12 +284,19 @@ class PowerManager
         uint8_t high_samples{0};
         uint8_t low_samples{0};
         bool active{false};
+        bool reset_attempted{false};
+        bool reset_in_progress{false};
+        bool restore_enabled{false};
+        int64_t reset_start_ms{0};
+        Profet *channel{nullptr};
+        struct k_work_delayable reset_work;
     };
 
     static constexpr size_t SENSE_CHANNEL_COUNT = 25;
     SenseFaultState sense_fault_states_[SENSE_CHANNEL_COUNT]{};
 
     void update_sense_fault(size_t index, Profet &channel, const ProfetCurrentReading &reading);
+    static void latch_reset_work_handler(struct k_work *work);
 
     /* kILIS values — defaults applied in init() if not overridden */
     float k_pump1_ = 0.0f;

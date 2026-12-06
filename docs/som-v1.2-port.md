@@ -63,10 +63,14 @@ ADC voltage to IS current, then kILIS scales IS current to load current.
 These typical values are estimates, not calibrated measurements. The PROFET
 datasheets specify a 4.4-10 mA sense fault current (5.5 mA typical); through
 the schematic's 1.2 kohm sense resistor this would exceed the ADC input range,
-so the 3.0 V zener clamps the measured node. Firmware reports a channel fault
-after two consecutive samples at or above 2.7 V and rearms after two samples
-below 2.5 V. This is a clamp-level indication, not a fault-type diagnosis. A
-BTG7050 5 A channel at very high normal load can approach this voltage, so
+so the 3.0 V zener clamps the measured node. Firmware reports the first
+confirmed channel fault after two consecutive samples at or above 2.3 V and
+rearms after two samples at or below 2.1 V. A confirmed fault triggers one 120 ms
+gate-low reset attempt for that channel. Zephyr's system workqueue restores its
+prior enabled state after the delay, independently of the diagnostics thread.
+The retry rearms when the fault clears. This is a clamp-level
+indication, not a fault-type diagnosis. A BTG7050 5 A channel at very high
+normal load can approach this voltage, so
 validate the threshold against the maximum expected non-fault current.
 
 Diagnostics polls all 25 sense paths and logs fan2 current over USART3.
